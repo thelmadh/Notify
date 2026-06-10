@@ -1,0 +1,44 @@
+name: Daily debrief notifications
+
+on:
+  schedule:
+    # Iceland is UTC year-round, so these match local time.
+    - cron: "40 8 * * *"   # 08:40 — morning debrief ("gm")
+    - cron: "30 17 * * *"  # 17:30 — evening review ("ge")
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Which debrief to send"
+        type: choice
+        options: [morning, evening]
+        default: morning
+
+jobs:
+  debrief:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install anthropic requests
+
+      - name: Determine mode
+        id: mode
+        run: |
+          if [ -n "${{ inputs.mode }}" ]; then
+            echo "mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "40 8 * * *" ]; then
+            echo "mode=morning" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=evening" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Ask Claude and send notification
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python debrief.py ${{ steps.mode.outputs.mode }}
